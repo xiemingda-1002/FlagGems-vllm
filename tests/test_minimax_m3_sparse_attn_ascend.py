@@ -6,6 +6,7 @@ import pytest
 import torch
 
 import flaggems_vllm
+from tests.accuracy_utils import gems_assert_equal
 
 
 @pytest.mark.parametrize(
@@ -37,7 +38,7 @@ def test_separate_kv_forwarding(decode):
     assert result is None
     # Uniform attention over one then two visible tokens on physical page 1.
     expected = torch.tensor([2, 4], dtype=q.dtype)[:, None, None].expand(q.shape)
-    torch.testing.assert_close(out.cpu(), expected)
+    gems_assert_equal(out.cpu(), expected)
 
 
 @pytest.mark.parametrize(
@@ -81,16 +82,16 @@ def test_replay_reads_live_metadata(decode):
     v[1, 1].fill_(4)
     out.fill_(float("nan"))
     graph.replay()
-    torch.testing.assert_close(out.cpu(), torch.full_like(out.cpu(), 3))
+    gems_assert_equal(out.cpu(), torch.full(q.shape, 3, dtype=q.dtype))
     idx.fill_(-1)
     out.fill_(float("nan"))
     graph.replay()
-    assert torch.count_nonzero(out.cpu()).item() == 0
+    gems_assert_equal(out.cpu(), torch.zeros(q.shape, dtype=q.dtype))
     idx.zero_()
     seq.zero_()
     out.fill_(float("nan"))
     graph.replay()
-    assert torch.count_nonzero(out.cpu()).item() == 0
+    gems_assert_equal(out.cpu(), torch.zeros(q.shape, dtype=q.dtype))
 
 
 @pytest.mark.minimax_m3_sparse_attn
@@ -106,4 +107,42 @@ def test_empty_batch_clears_padded_rows():
     flaggems_vllm.minimax_m3_sparse_attn(
         q, (kv, kv), ids, lens.view(0, 1), offsets, lens, lens, 0, 1, 1.0, out
     )
-    assert torch.count_nonzero(out.cpu()).item() == 0
+    gems_assert_equal(out.cpu(), torch.zeros(q.shape, dtype=q.dtype))
+
+
+@pytest.mark.parametrize(
+    "decode",
+    [
+        pytest.param(False, marks=pytest.mark.minimax_m3_sparse_attn),
+        pytest.param(True, marks=pytest.mark.minimax_m3_sparse_attn_decode),
+    ],
+)
+def test_reject_alias_and_scales_before_write(decode):
+    if not hasattr(torch, "npu") or not torch.npu.is_available():
+        pytest.skip("Requires an Ascend NPU")
+    q = torch.ones(1, 1, 128, device="npu", dtype=torch.bfloat16)
+    cache = torch.zeros(1, 2, 128, 1, 128, device=q.device, dtype=q.dtype)
+    ids = torch.zeros(1, 1, 1, device=q.device, dtype=torch.int32)
+    seq = torch.ones(1, device=q.device, dtype=torch.int32)
+    args = (q, cache.unbind(1), ids, ids[0])
+
+    def run(out, **kwargs):
+        if decode:
+            return flaggems_vllm.minimax_m3_sparse_attn_decode(
+                *args, seq, 1, 1.0, out, 1, **kwargs
+            )
+        cu = torch.arange(2, device=q.device, dtype=torch.int32)
+        return flaggems_vllm.minimax_m3_sparse_attn(
+            *args, cu, seq, torch.zeros_like(seq), 1, 1, 1.0, out, **kwargs
+        )
+
+    with pytest.raises(ValueError, match="share storage"):
+        run(q.view_as(q))
+    with pytest.raises(ValueError, match="share storage"):
+        run(cache[0, 1, :1])
+    out = torch.full_like(q, 7)
+    with pytest.raises(NotImplementedError, match="BF16 KV"):
+        run(out, k_scale=seq.float())
+    gems_assert_equal(out.cpu(), torch.full(q.shape, 7, dtype=q.dtype))
+    gems_assert_equal(q.cpu(), torch.ones(q.shape, dtype=q.dtype))
+    gems_assert_equal(cache.cpu(), torch.zeros(cache.shape, dtype=q.dtype))

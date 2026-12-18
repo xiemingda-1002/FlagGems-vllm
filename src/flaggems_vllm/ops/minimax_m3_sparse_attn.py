@@ -24,8 +24,11 @@ importing ``flaggems_vllm`` never requires it, and an unsupported call raises
 """
 
 import functools
+import logging
 
 import torch
+
+logger = logging.getLogger(__name__)
 
 _FLAG_ATTN_HINT = (
     "MiniMax M3 sparse attention requires FlagAttention. Install it from "
@@ -77,13 +80,17 @@ def is_available() -> bool:
     return True
 
 
-def _check_ascend_cache(kv_cache, k_scale, v_scale):
+def _check_ascend_inputs(kv_cache, k_scale, v_scale, output, *inputs):
     if not isinstance(kv_cache, (tuple, list)) or len(kv_cache) != 2:
         raise ValueError("Expected separate K and V views")
     if k_scale is not None or v_scale is not None:
         raise NotImplementedError(
             "Ascend MiniMax sparse attention supports BF16 KV only"
         )
+    if output.numel() and any(
+        torch._C._overlaps(output, tensor) for tensor in (*kv_cache, *inputs)
+    ):
+        raise ValueError("output must not share storage with inputs")
 
 
 def _check_common(q, kv_cache, topk_idx, block_table, output, num_kv_heads, sm_scale):
@@ -208,7 +215,19 @@ def minimax_m3_sparse_attn(
             is not installed. There is no torch compute fallback.
     """
     if q.device.type == "npu":
-        _check_ascend_cache(kv_cache, k_scale, v_scale)
+        logger.debug("GEMS MINIMAX_M3_SPARSE_ATTN")
+        _check_ascend_inputs(
+            kv_cache,
+            k_scale,
+            v_scale,
+            output,
+            q,
+            topk_idx,
+            block_table,
+            seq_lens,
+            cu_seqlens_q,
+            prefix_lens,
+        )
         prefill, _ = _backend(separate_kv=True)
         return prefill(
             q,
@@ -309,7 +328,10 @@ def minimax_m3_sparse_attn_decode(
             is not installed. There is no torch compute fallback.
     """
     if q.device.type == "npu":
-        _check_ascend_cache(kv_cache, k_scale, v_scale)
+        logger.debug("GEMS MINIMAX_M3_SPARSE_ATTN_DECODE")
+        _check_ascend_inputs(
+            kv_cache, k_scale, v_scale, output, q, topk_idx, block_table, seq_lens
+        )
         _, decode = _backend(separate_kv=True)
         return decode(
             q,

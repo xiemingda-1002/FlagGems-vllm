@@ -1462,3 +1462,19 @@ fused_kda_gate_chunk_cumsum:
     - [2049, 32, 128, 2049]
     - [3139, 32, 128, 65, 1025, 2049]
     - [4096, 32, 128, 4096]
+
+minimax_m3_sparse_attn:
+  shape_desc: "query tokens, context length"
+  shapes:
+    - [2, 128]
+    - [7, 257]
+    - [32, 4096]
+    - [64, 16384]
+
+minimax_m3_sparse_attn_decode:
+  shape_desc: "query tokens, context length"
+  shapes:
+    - [1, 128]
+    - [2, 257]
+    - [1, 4096]
+    - [1, 16384]
