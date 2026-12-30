@@ -144,7 +144,8 @@ def _attention(
         or not 0 < dim <= 128
     ):
         raise ValueError("Invalid grouped query dimensions")
-    if isinstance(cache, torch.Tensor):
+    packed = isinstance(cache, torch.Tensor)
+    if packed:
         if cache.ndim != 4 or cache.shape[1:] != (kv_heads, 128, 2 * q.shape[-1]):
             raise ValueError("Expected packed [pages, KV heads, 128, 2D] cache")
         cache = cache.transpose(1, 2).chunk(2, dim=-1)
@@ -224,7 +225,7 @@ def _attention(
                 multibuffer=False,
             )
 
-    return out
+    return out if packed else None
 
 
 def minimax_m3_sparse_attn(
@@ -242,7 +243,11 @@ def minimax_m3_sparse_attn(
     k_scale=None,
     v_scale=None,
 ):
-    """Return the supplied output after causal BF16 attention over packed or separate KV."""
+    """Write causal BF16 attention into output.
+
+    Packed KV returns output as in the default API. Separate K/V views
+    follow the FL in-place contract and return None.
+    """
     logger.debug("GEMS_ASCEND MINIMAX_M3_SPARSE_ATTN")
     if k_scale is not None or v_scale is not None:
         raise NotImplementedError(
@@ -277,7 +282,11 @@ def minimax_m3_sparse_attn_decode(
     k_scale=None,
     v_scale=None,
 ):
-    """Return the supplied output after causal BF16 attention over packed or separate KV."""
+    """Write causal BF16 attention into output.
+
+    Packed KV returns output as in the default API. Separate K/V views
+    follow the FL in-place contract and return None.
+    """
     logger.debug("GEMS_ASCEND MINIMAX_M3_SPARSE_ATTN_DECODE")
     if k_scale is not None or v_scale is not None:
         raise NotImplementedError(

@@ -93,7 +93,7 @@ def test_selected_pages(decode, groups, dim, stride, packed):
             scale,
             out,
         )
-    assert result is out
+    assert result is (out if packed else None)
     if stride > 1:
         assert storage[..., 1::stride].isnan().all().item()
     gems_assert_close(out.cpu(), expected, q.dtype, atol=0.01, rtol=0.02)
@@ -128,7 +128,7 @@ def test_replay_reads_live_metadata(decode):
             q, (k, v), idx, table, cu, seq, prefix, 1, 1, 1.0, out
         )
 
-    run()
+    assert run() is None
     graph = torch.npu.NPUGraph()
     with torch.npu.graph(graph):
         run()
