@@ -14,4 +14,9 @@
 
 """Model operator overrides for ascend."""
 
-__all__ = []
+from .minimax_m3_sparse_attn import (
+    minimax_m3_sparse_attn,
+    minimax_m3_sparse_attn_decode,
+)
+
+__all__ = ["minimax_m3_sparse_attn", "minimax_m3_sparse_attn_decode"]

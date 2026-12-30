@@ -2795,13 +2795,9 @@ ops:
   stages:
   - beta: '0.2'
 - id: minimax_m3_sparse_attn
-  description: 'MiniMax M3 block-sparse GQA prefill attention over packed paged KV
-
-    (one 128-token page per sparse block). Dispatches to FlagAttention''s
-
-    flag_attn.minimax_sparse_attention kernels.
-
-    '
+  description: >-
+    MiniMax M3 block-sparse GQA prefill with 128-token pages. The model API
+    accepts packed or separate BF16 K/V on Ascend and defaults to FlagAttention.
   for:
   - vllm.models.minimax_m3.common.ops.sparse_attn
   labels:
@@ -2813,13 +2809,9 @@ ops:
   stages:
   - alpha: '0.3'
 - id: minimax_m3_sparse_attn_decode
-  description: 'MiniMax M3 block-sparse GQA decode attention; split-K over the selected
-
-    blocks with an LSE merge. Dispatches to FlagAttention''s
-
-    flag_attn.minimax_sparse_attention kernels.
-
-    '
+  description: >-
+    MiniMax M3 block-sparse GQA decode with 128-token pages. The model API
+    accepts packed or separate BF16 K/V on Ascend and defaults to FlagAttention.
   for:
   - vllm.models.minimax_m3.common.ops.sparse_attn
   labels:
